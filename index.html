@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PAC-2048 — Arcade Maze + 2048</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-pac">PAC</span><span class="brand-dash">-</span><span class="brand-2048">2048</span>
+      </div>
+      <div class="hud-stats">
+        <div class="stat-box">
+          <span class="stat-label">PONTOS</span>
+          <span class="stat-value" id="score-val">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">RECORDE</span>
+          <span class="stat-value" id="best-val">0</span>
+        </div>
+        <div class="stat-box stat-power">
+          <span class="stat-label">SEU VALOR</span>
+          <span class="power-badge" id="power-badge">2</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="btn-sound" class="icon-btn" title="Som (M)" aria-label="Alternar som">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
+        <button id="btn-pause" class="icon-btn" title="Pausar (P)" aria-label="Pausar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+        </button>
+        <button id="btn-restart" class="icon-btn" title="Reiniciar (R)" aria-label="Reiniciar">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="subbar">
+      <div class="lives-wrap" id="lives-wrap" aria-label="Vidas"></div>
+      <div class="shift-wrap">
+        <button id="btn-shift" class="shift-btn" title="Deslizar todos os blocos (Espaço)">
+          <span class="shift-text">SHIFT 2048</span>
+          <kbd>ESPAÇO</kbd>
+          <span class="shift-bar"><span class="shift-fill" id="shift-fill"></span></span>
+        </button>
+      </div>
+      <div class="fright-wrap" id="fright-wrap">
+        <span class="fright-pill" id="fright-pill">PODER ATIVO</span>
+      </div>
+    </div>
+
+    <main class="stage-wrap">
+      <div class="canvas-shell">
+        <canvas id="game-canvas" width="570" height="570"></canvas>
+
+        <div class="overlay" id="overlay-start">
+          <div class="overlay-card">
+            <h1><span class="brand-pac">PAC</span><span class="brand-dash">-</span><span class="brand-2048">2048</span></h1>
+            <p class="subtitle">Misture o labirinto do Pac-Man com fusões do 2048 até chegar a <strong>2048</strong>.</p>
+            <div class="rules-grid">
+              <div class="rule-item">
+                <span class="rule-icon tile-eq">=</span>
+                <div>
+                  <strong>Coma blocos iguais</strong>
+                  <span>Dobra seu valor e deixa fantasmas vulneráveis.</span>
+                </div>
+              </div>
+              <div class="rule-item">
+                <span class="rule-icon tile-kick">→</span>
+                <div>
+                  <strong>Chute blocos menores</strong>
+                  <span>Empurre para fundir iguais (2+2=4) ou atropelar fantasmas.</span>
+                </div>
+              </div>
+              <div class="rule-item">
+                <span class="rule-icon tile-shift">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z"/></svg>
+                </span>
+                <div>
+                  <strong>Shift 2048 (Espaço)</strong>
+                  <span>Desliza todos os blocos do mapa na sua direção.</span>
+                </div>
+              </div>
+            </div>
+            <button id="btn-play" class="primary-btn">JOGAR</button>
+            <p class="hint">Setas ou WASD para mover · Espaço para Shift · P para pausar</p>
+          </div>
+        </div>
+
+        <div class="overlay hidden" id="overlay-pause">
+          <div class="overlay-card compact">
+            <h2>PAUSADO</h2>
+            <button id="btn-resume" class="primary-btn">CONTINUAR</button>
+            <button id="btn-pause-restart" class="secondary-btn">REINICIAR</button>
+          </div>
+        </div>
+
+        <div class="overlay hidden" id="overlay-end">
+          <div class="overlay-card compact">
+            <h2 id="end-title">FIM DE JOGO</h2>
+            <p class="end-sub" id="end-subtitle"></p>
+            <div class="end-summary">
+              <div><span>Pontos</span><strong id="end-score">0</strong></div>
+              <div><span>Maior Valor</span><strong id="end-power">2</strong></div>
+              <div><span>Recorde</span><strong id="end-best">0</strong></div>
+            </div>
+            <div class="end-buttons">
+              <button id="btn-endless" class="primary-btn hidden">CONTINUAR (INFINITO)</button>
+              <button id="btn-play-again" class="primary-btn">JOGAR NOVAMENTE</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="touch-controls" aria-label="Controles de toque">
+        <div class="dpad">
+          <button class="dpad-btn up" data-dir="up" aria-label="Cima">▲</button>
+          <button class="dpad-btn left" data-dir="left" aria-label="Esquerda">◀</button>
+          <button class="dpad-btn down" data-dir="down" aria-label="Baixo">▼</button>
+          <button class="dpad-btn right" data-dir="right" aria-label="Direita">▶</button>
+        </div>
+        <button id="btn-touch-shift" class="touch-shift-btn">SHIFT<br />2048</button>
+      </div>
+    </main>
+
+    <footer class="legend-bar">
+      <span><strong>↑↓←→ / WASD</strong> mover</span>
+      <span><strong>Espaço</strong> Shift 2048</span>
+      <span><strong>Igual</strong> = dobra + poder</span>
+      <span><strong>Menor</strong> = chutar &amp; fundir</span>
+    </footer>
+  </div>
+
+  <script type="module" src="game.js"></script>
+</body>
+</html>
