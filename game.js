@@ -33,26 +33,14 @@ const DIRS = {
 
 const DIR_LIST = [DIRS.up, DIRS.left, DIRS.down, DIRS.right];
 
-// Classic 2048 palette tuned for high-contrast neon dark arcade
-const TILE_STYLES = {
-  2: { bg: "#eee4da", fg: "#1f2937", glow: "rgba(238,228,218,0.45)" },
-  4: { bg: "#ede0c8", fg: "#1f2937", glow: "rgba(237,224,200,0.45)" },
-  8: { bg: "#f2b179", fg: "#ffffff", glow: "rgba(242,177,121,0.55)" },
-  16: { bg: "#f59563", fg: "#ffffff", glow: "rgba(245,149,99,0.55)" },
-  32: { bg: "#f67c5f", fg: "#ffffff", glow: "rgba(246,124,95,0.6)" },
-  64: { bg: "#f65e3b", fg: "#ffffff", glow: "rgba(246,94,59,0.65)" },
-  128: { bg: "#edcf72", fg: "#1f2937", glow: "rgba(237,207,114,0.7)" },
-  256: { bg: "#edcc61", fg: "#1f2937", glow: "rgba(237,204,97,0.75)" },
-  512: { bg: "#edc850", fg: "#1f2937", glow: "rgba(237,200,80,0.8)" },
-  1024: { bg: "#edc53f", fg: "#111827", glow: "rgba(237,197,63,0.85)" },
-  2048: { bg: "#ffd43b", fg: "#111827", glow: "rgba(255,212,59,0.95)" },
-};
+const KI_COLORS = ["#ff9a42", "#ffb44e", "#ffcc59", "#ffe375", "#fff4a3"];
 
 function getTileStyle(val) {
-  return TILE_STYLES[val] || {
-    bg: "#c084fc",
-    fg: "#ffffff",
-    glow: "rgba(192,132,252,0.9)",
+  const level = Math.min(KI_COLORS.length - 1, Math.floor((Math.log2(val) - 1) / 2));
+  return {
+    bg: KI_COLORS[level],
+    fg: "#371609",
+    glow: `rgba(255, 177, 62, ${0.4 + level * 0.13})`,
   };
 }
 
@@ -149,6 +137,8 @@ let tiles = [];
 let particles = [];
 let popups = [];
 let slideTrails = [];
+let kamehameha = null;
+const BEAM_LIFETIME = 0.38;
 
 const pac = {
   x: 7.5,
@@ -157,7 +147,7 @@ const pac = {
   nextDir: DIRS.left,
   facing: DIRS.left,
   speed: 5.7,
-  mouthPhase: 0,
+  runPhase: 0,
   moving: false,
 };
 
@@ -167,7 +157,8 @@ function createGhosts() {
   return [
     {
       name: "Blinky",
-      color: "#ff3b5c",
+      appearance: "frieza",
+      color: "#c38aff",
       x: 7.5,
       y: 5.5,
       dir: DIRS.left,
@@ -179,7 +170,8 @@ function createGhosts() {
     },
     {
       name: "Pinky",
-      color: "#ff77d9",
+      appearance: "buu",
+      color: "#ff89b4",
       x: 7.5,
       y: 7.5,
       dir: DIRS.up,
@@ -191,7 +183,8 @@ function createGhosts() {
     },
     {
       name: "Inky",
-      color: "#22d3ee",
+      appearance: "cell",
+      color: "#a5dc43",
       x: 6.5,
       y: 7.5,
       dir: DIRS.up,
@@ -203,7 +196,8 @@ function createGhosts() {
     },
     {
       name: "Clyde",
-      color: "#fb923c",
+      appearance: "vegeta",
+      color: "#698fff",
       x: 8.5,
       y: 7.5,
       dir: DIRS.up,
@@ -369,7 +363,7 @@ function updateHUD() {
   // Frightened indicator
   frightPillEl.classList.toggle("active", frightTimer > 0);
   if (frightTimer > 0) {
-    frightPillEl.textContent = `PODER ${frightTimer.toFixed(1)}s`;
+    frightPillEl.textContent = `SENZU ${frightTimer.toFixed(1)}s`;
   }
 }
 
@@ -394,6 +388,7 @@ function startNewGame() {
   particles = [];
   popups = [];
   slideTrails = [];
+  kamehameha = null;
 
   refillDots();
   resetPositions();
@@ -415,11 +410,11 @@ function startNewGame() {
 }
 
 function showEndOverlay(isVictory) {
-  endTitleEl.textContent = isVictory ? "VOCÊ CHEGOU A 2048!" : "FIM DE JOGO";
+  endTitleEl.textContent = isVictory ? "2048 DE KI!" : "FIM DE JOGO";
   endTitleEl.style.color = isVictory ? "#ffd43b" : "#ff4d6d";
   endSubtitleEl.textContent = isVictory
-    ? "Vitória épica no labirinto! Continue no modo infinito para bater seu recorde."
-    : "Os fantasmas te pegaram. Tente fundir blocos mais rápido para ativar o poder!";
+    ? "Goku atingiu 2048 de ki! Continue no modo infinito para bater seu recorde."
+    : "Os rivais pegaram Goku. Absorva uma esfera de ki igual para ativar o Senzu!";
   endScoreEl.textContent = score.toLocaleString("pt-BR");
   endPowerEl.textContent = String(maxPacValue);
   endBestEl.textContent = best.toLocaleString("pt-BR");
@@ -436,7 +431,7 @@ function squashGhostsAlongPath(cells, tileColor) {
       g.state = "eaten";
       sound.eatGhost();
       addScore(300);
-      addPopup(gc, gr, "ATROPELOU! +300", "#38bdf8");
+      addPopup(gc, gr, "ACERTOU! +300", "#38bdf8");
       emitParticles(gc, gr, g.color, 16, 150);
       emitParticles(gc, gr, tileColor, 8, 110);
       triggerShake(4, 0.14);
@@ -532,7 +527,7 @@ function performPacMerge(tile) {
   triggerShake(6, 0.2);
   emitParticles(tile.col, tile.row, st.bg, 22, 175);
   emitParticles(tile.col, tile.row, "#ffd43b", 12, 140);
-  addPopup(tile.col, tile.row, `FUSÃO ${pacValue}! +${bonus}`, "#ffd43b");
+  addPopup(tile.col, tile.row, `KI ${pacValue}! +${bonus}`, "#ffd43b");
 
   // Activate frightened mode on ghosts
   frightTimer = Math.max(frightTimer, 5.5);
@@ -585,6 +580,7 @@ function triggerGlobalShift() {
   }
 
   if (anyMoved) {
+    kamehameha = { x: pac.x * CELL, y: pac.y * CELL, angle: dir.angle, life: BEAM_LIFETIME };
     shiftCooldown = SHIFT_COOLDOWN_MAX;
     if (!anyMerged) sound.shift();
     triggerShake(3.5, 0.12);
@@ -618,7 +614,7 @@ function handlePacCellInteractions() {
     sound.dot();
     if (dots.size === 0) {
       addScore(1000);
-      addPopup(col, row, "MAPA LIMPO! +1000", "#4ade80");
+      addPopup(col, row, "ESFERAS COLETADAS! +1000", "#4ade80");
       refillDots();
     }
   }
@@ -709,7 +705,7 @@ function updatePac(dt) {
   if (pac.x >= COLS) pac.x -= COLS;
 
   if (pac.moving) {
-    pac.mouthPhase += dt * 15;
+    pac.runPhase += dt * 15;
   }
 
   handlePacCellInteractions();
@@ -886,12 +882,17 @@ function handlePacHit() {
     state = "gameover";
     showEndOverlay(false);
   } else {
-    addPopup(pac.x - 0.5, pac.y - 0.5, "OUCH!", "#ff4d6d");
+    addPopup(pac.x - 0.5, pac.y - 0.5, "GOLPE!", "#ff4d6d");
     resetPositions();
   }
 }
 
 function updateEffects(dt) {
+  if (kamehameha) {
+    kamehameha.life -= dt;
+    if (kamehameha.life <= 0) kamehameha = null;
+  }
+
   // Smooth tile interpolation & pop animations
   for (const t of tiles) {
     // Handle wrap-around jump cleanly
@@ -995,12 +996,11 @@ function roundRect(x, y, w, h, r) {
 }
 
 function drawMaze() {
-  // Subtle grid background
-  ctx.fillStyle = "#060913";
+  ctx.fillStyle = "#0a2030";
   ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
 
   // Subtle floor grid lines in walkable cells
-  ctx.strokeStyle = "rgba(59, 130, 246, 0.06)";
+  ctx.strokeStyle = "rgba(133, 231, 232, 0.08)";
   ctx.lineWidth = 1;
   for (let i = 1; i < COLS; i++) {
     ctx.beginPath();
@@ -1014,7 +1014,7 @@ function drawMaze() {
   }
 
   // Tunnel arrows hint
-  ctx.fillStyle = "rgba(56, 189, 248, 0.25)";
+  ctx.fillStyle = "rgba(133, 231, 232, 0.5)";
   ctx.font = "bold 14px sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -1029,33 +1029,67 @@ function drawMaze() {
       const y = r * CELL;
 
       if (ch === "#") {
-        ctx.fillStyle = "#0e1d44";
+        ctx.fillStyle = "#173b50";
         roundRect(x + 2, y + 2, CELL - 4, CELL - 4, 7);
         ctx.fill();
 
-        ctx.strokeStyle = "#2b59c3";
-        ctx.lineWidth = 1.8;
+        ctx.strokeStyle = "#33778b";
+        ctx.lineWidth = 1.4;
         roundRect(x + 3, y + 3, CELL - 6, CELL - 6, 6);
         ctx.stroke();
+        ctx.fillStyle = "#4b9da6";
+        ctx.fillRect(x + 10, y + 8, CELL - 20, 1);
+        ctx.fillStyle = "#6abbc2";
+        ctx.fillRect(x + CELL - 9, y + CELL - 9, 2, 2);
       } else if (ch === "=") {
-        ctx.fillStyle = "#f472b6";
-        ctx.fillRect(x + 2, y + CELL * 0.42, CELL - 4, 5);
+        ctx.fillStyle = "#ee879d";
+        roundRect(x + 1, y + CELL * 0.42, CELL - 2, 6, 3);
+        ctx.fill();
       } else if (ch === "G") {
-        ctx.fillStyle = "rgba(244, 114, 182, 0.05)";
+        ctx.fillStyle = "rgba(238, 135, 157, 0.11)";
         ctx.fillRect(x, y, CELL, CELL);
       }
     }
   }
 }
 
+function circle(x, y, radius, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function fillPolygon(color, points) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(...points[0]);
+  for (const point of points.slice(1)) ctx.lineTo(...point);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawStar(x, y, radius) {
+  ctx.fillStyle = "#a51f29";
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const angle = (i * Math.PI) / 5 - Math.PI / 2;
+    const r = i % 2 === 0 ? radius : radius * 0.45;
+    ctx.lineTo(x + Math.cos(angle) * r, y + Math.sin(angle) * r);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
 function drawDots() {
-  ctx.fillStyle = "#fde68a";
   for (const key of dots) {
     const [c, r] = key.split(",").map(Number);
     if (tileAt(c, r)) continue;
-    ctx.beginPath();
-    ctx.arc((c + 0.5) * CELL, (r + 0.5) * CELL, 3.1, 0, Math.PI * 2);
-    ctx.fill();
+    const x = (c + 0.5) * CELL;
+    const y = (r + 0.5) * CELL;
+    circle(x, y, 4, "#ec843a");
+    circle(x - 0.9, y - 1.1, 2.8, "#ffbc54");
+    drawStar(x + 0.4, y + 0.2, 2.15);
   }
 }
 
@@ -1079,65 +1113,91 @@ function drawTiles() {
   for (const t of tiles) {
     const cx = (t.rx + 0.5) * CELL;
     const cy = (t.ry + 0.5) * CELL;
-    const size = (CELL - 7) * t.scale;
+    const radius = (CELL - 7) / 2;
     const style = getTileStyle(t.value);
     const isMatch = t.value === pacValue;
     const isLocked = t.value > pacValue;
 
     ctx.save();
     ctx.translate(cx, cy);
+    ctx.scale(t.scale, t.scale);
 
-    // Pulsing target ring when tile matches Pac-Man's exact value
     if (isMatch) {
       const pulse = 1 + Math.sin(animTime * 8) * 0.09;
-      ctx.strokeStyle = "#ffd43b";
-      ctx.lineWidth = 2.6;
-      ctx.shadowColor = "#ffd43b";
+      ctx.strokeStyle = "#ffe78e";
+      ctx.lineWidth = 1.9;
+      ctx.shadowColor = "#ffba4d";
       ctx.shadowBlur = 12;
-      roundRect(
-        (-size * 0.56) * pulse,
-        (-size * 0.56) * pulse,
-        size * 1.12 * pulse,
-        size * 1.12 * pulse,
-        9
-      );
+      ctx.beginPath();
+      ctx.arc(0, 0, (radius + 2.6) * pulse, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.shadowBlur = 0;
     }
 
-    ctx.globalAlpha = isLocked ? 0.52 : 1;
-    ctx.fillStyle = style.bg;
+    ctx.globalAlpha = isLocked ? 0.66 : 1;
     ctx.shadowColor = style.glow;
     ctx.shadowBlur = isMatch ? 14 : 6;
-    roundRect(-size / 2, -size / 2, size, size, 7);
-    ctx.fill();
+    const sphere = ctx.createRadialGradient(-5, -8, 0, 1, 1, radius + 3);
+    sphere.addColorStop(0, "#fff4b5");
+    sphere.addColorStop(0.42, style.bg);
+    sphere.addColorStop(0.8, "#f28a2d");
+    sphere.addColorStop(1, "#b94e22");
+    circle(0, 0, radius, sphere);
     ctx.shadowBlur = 0;
 
-    if (t.mergeFlash > 0) {
-      ctx.fillStyle = `rgba(255,255,255,${t.mergeFlash * 1.6})`;
-      roundRect(-size / 2, -size / 2, size, size, 7);
-      ctx.fill();
+    const stars = Math.min(7, Math.log2(t.value));
+    const upperStars = Math.min(4, stars);
+    for (let i = 0; i < stars; i++) {
+      const upper = i < upperStars;
+      const count = upper ? upperStars : stars - upperStars;
+      const index = upper ? i : i - upperStars;
+      drawStar((index - (count - 1) / 2) * 5, upper ? -7 : -2, 2.5);
     }
 
-    // Tile number
+    if (t.mergeFlash > 0) circle(0, 0, radius, `rgba(255,255,255,${t.mergeFlash * 1.6})`);
+
     const digits = String(t.value).length;
-    const fontSize = digits <= 2 ? 15 : digits === 3 ? 12 : 10;
+    const fontSize = digits <= 2 ? 13 : digits === 3 ? 11 : 9;
     ctx.fillStyle = style.fg;
     ctx.font = `900 ${fontSize}px Inter, system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(String(t.value), 0, 1);
+    ctx.fillText(String(t.value), 0, 6, radius * 1.5);
 
     ctx.restore();
   }
 }
 
+function drawKamehameha() {
+  if (!kamehameha) return;
+  const { x, y, angle, life } = kamehameha;
+  const intensity = life / BEAM_LIFETIME;
+  const reach = CANVAS_SIZE * Math.min(1, (1 - intensity) * 4);
+  const width = 7 + intensity * 24;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.globalAlpha = intensity;
+  ctx.shadowColor = "#39bfff";
+  ctx.shadowBlur = 16;
+  ctx.lineCap = "round";
+
+  for (const [color, weight] of [["#219bf5", 1], ["#81e9ff", 0.57], ["#edfcff", 0.24]]) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width * weight;
+    ctx.beginPath();
+    ctx.moveTo(12, 0);
+    ctx.lineTo(12 + reach, 0);
+    ctx.stroke();
+  }
+  circle(13, 0, width * 0.52, "#b9f4ff");
+  ctx.restore();
+}
+
 function drawPac() {
   const cx = pac.x * CELL;
   const cy = pac.y * CELL;
-  const r = CELL * 0.44;
-  const mouth = pac.moving ? 0.22 + Math.abs(Math.sin(pac.mouthPhase)) * 0.52 : 0.24;
-  const angle = pac.facing.angle;
+  const stride = pac.moving ? Math.sin(pac.runPhase) * 2 : 0;
 
   // Invulnerability blink
   if (invulnTimer > 0 && Math.floor(animTime * 14) % 2 === 0) return;
@@ -1147,26 +1207,44 @@ function drawPac() {
 
   // Outer aura tinted by current 2048 tier
   const tierStyle = getTileStyle(pacValue);
-  ctx.shadowColor = tierStyle.glow;
-  ctx.shadowBlur = 14;
+  const aura = ctx.createRadialGradient(0, 0, 9, 0, 0, 22);
+  aura.addColorStop(0, tierStyle.glow);
+  aura.addColorStop(1, "rgba(255, 177, 62, 0)");
+  circle(0, 0, 22, aura);
 
-  // Pac-Man body
-  ctx.fillStyle = "#ffd43b";
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.arc(0, 0, r, angle + mouth, angle + Math.PI * 2 - mouth);
-  ctx.closePath();
-  ctx.fill();
-  ctx.shadowBlur = 0;
+  ctx.save();
+  ctx.scale(pac.facing.dx < 0 ? -1 : 1, 1);
+  fillPolygon("#225cc4", [[-8, 11], [-2, 11], [-2 + stride, 18], [-9 + stride, 18]]);
+  fillPolygon("#225cc4", [[2, 11], [8, 11], [10 - stride, 18], [3 - stride, 18]]);
+  circle(-11, 6, 3, "#ffd3a1");
+  circle(11, 6, 3, "#ffd3a1");
+  fillPolygon("#f97826", [[-7, 1], [7, 1], [12, 6], [8, 8], [8, 14], [-8, 14], [-8, 8], [-12, 6]]);
+  fillPolygon("#ffad45", [[-8, 8], [0, 8], [-2, 14], [-8, 14]]);
+  fillPolygon("#285bc2", [[-5, 2], [5, 2], [1, 8]]);
+  ctx.fillStyle = "#2252a4";
+  ctx.fillRect(-8, 9, 16, 2.5);
+  circle(-4.4, 6, 2.2, "#ffedcd");
 
-  // Compact power badge on Pac-Man
+  circle(0, -6, 8.5, "#ffd3a1");
+  circle(-8, -5, 2.3, "#f5b582");
+  fillPolygon("#111322", [
+    [-9, -4], [-13, -11], [-9, -11], [-15, -18], [-6, -15], [-10, -22],
+    [-1, -17], [3, -22], [5, -16], [12, -19], [10, -13], [14, -12],
+    [8, -8], [4, -10], [0, -6], [0, -11], [-6, -7],
+  ]);
+  const lookX = pac.facing.dx === 0 ? 0 : 1.4;
+  const lookY = pac.facing.dy * 0.9;
+  circle(-3.3 + lookX, -5.6 + lookY, 1.35, "#181421");
+  circle(3.3 + lookX, -5.6 + lookY, 1.35, "#181421");
+  ctx.restore();
+
   const badgeText = String(pacValue);
   const bw = Math.max(18, badgeText.length * 6.5 + 7);
   const bh = 13;
   ctx.fillStyle = tierStyle.bg;
   ctx.strokeStyle = "#0b1122";
   ctx.lineWidth = 1.5;
-  roundRect(-bw / 2, -r - 10, bw, bh, 4);
+  roundRect(-bw / 2, -34, bw, bh, 4);
   ctx.fill();
   ctx.stroke();
 
@@ -1174,77 +1252,87 @@ function drawPac() {
   ctx.font = "900 9px Inter, system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(badgeText, 0, -r - 3.3);
+  ctx.fillText(badgeText, 0, -27);
 
   ctx.restore();
 }
 
-function drawGhost(g) {
-  const cx = g.x * CELL;
-  const cy = g.y * CELL;
-  const r = CELL * 0.42;
+function drawVillainBody(g) {
+  const skin = "#ffc59b";
+  const ink = "#172035";
+  if (g.appearance === "frieza") {
+    circle(12, 10, 5, "#e5d9fc");
+    circle(15, 6, 3, "#e5d9fc");
+    fillPolygon("#e5d9fc", [[-8, 1], [8, 1], [11, 13], [6, 16], [-6, 16], [-11, 13]]);
+    circle(0, 8, 4, "#9749d3");
+    circle(0, -5, 11, "#f0e7ff");
+    circle(0, -10, 7, "#9749d3");
+  } else if (g.appearance === "buu") {
+    fillPolygon("#fff4f8", [[-8, 4], [8, 4], [12, 12], [7, 17], [-7, 17], [-12, 12]]);
+    ctx.fillStyle = "#4d274c";
+    ctx.fillRect(-9, 7, 18, 3);
+    circle(0, 8.5, 2, "#ffcc4e");
+    circle(0, -4, 10.5, g.color);
+    ctx.strokeStyle = g.color;
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(1, -11);
+    ctx.quadraticCurveTo(4, -23, 11, -15);
+    ctx.stroke();
+  } else if (g.appearance === "cell") {
+    fillPolygon(ink, [[-7, 0], [7, 0], [15, 15], [4, 12], [0, 18], [-4, 12], [-15, 15]]);
+    circle(0, -4, 9, "#d6f1b0");
+    fillPolygon(g.color, [[-11, -2], [-14, -19], [-4, -14], [4, -14], [14, -19], [11, -2], [6, -8], [-6, -8]]);
+    fillPolygon("#42533c", [[-3, -14], [3, -14], [5, -8], [-5, -8]]);
+    for (const x of [-10, 10]) circle(x, -13, 1.4, "#42533c");
+  } else {
+    fillPolygon(g.color, [[-8, 1], [8, 1], [12, 9], [7, 17], [-7, 17], [-12, 9]]);
+    fillPolygon("#f7f3e6", [[-10, 3], [10, 3], [7, 12], [-7, 12]]);
+    ctx.fillStyle = "#e5aa58";
+    ctx.fillRect(-6, 7, 12, 4);
+    circle(0, -5, 8.5, skin);
+    fillPolygon(ink, [
+      [-9, -3], [-12, -16], [-7, -14], [-9, -21], [-2, -17], [0, -23],
+      [5, -16], [11, -21], [11, -12], [8, -3], [6, -11], [0, -7], [-5, -11],
+    ]);
+  }
+}
 
+function drawGhost(g) {
   ctx.save();
-  ctx.translate(cx, cy);
+  ctx.translate(g.x * CELL, g.y * CELL);
 
   if (g.state !== "eaten") {
-    let bodyColor = g.color;
+    const bob = Math.sin(animTime * 9 + g.homeCol) * 1.4;
+    ctx.translate(0, bob);
+    circle(0, 15, 2, g.color);
     if (g.state === "frightened") {
       const flash = frightTimer < 1.6 && Math.floor(animTime * 10) % 2 === 0;
-      bodyColor = flash ? "#e2e8f0" : "#2563eb";
+      ctx.strokeStyle = flash ? "#edfaff" : "#71e8f6";
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      ctx.arc(0, -2, 18, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.58;
     }
-
-    ctx.fillStyle = bodyColor;
-    ctx.shadowColor = bodyColor;
-    ctx.shadowBlur = 8;
-
-    // Classic ghost dome + wavy skirt
-    ctx.beginPath();
-    ctx.arc(0, -r * 0.15, r, Math.PI, 0, false);
-    ctx.lineTo(r, r * 0.85);
-    const wave = Math.sin(animTime * 14) * 2;
-    ctx.lineTo(r * 0.55, r * 0.55 + wave);
-    ctx.lineTo(r * 0.18, r * 0.85);
-    ctx.lineTo(-r * 0.18, r * 0.55 - wave);
-    ctx.lineTo(-r * 0.55, r * 0.85);
-    ctx.lineTo(-r, r * 0.55 + wave);
-    ctx.closePath();
-    ctx.fill();
-    ctx.shadowBlur = 0;
+    drawVillainBody(g);
+    ctx.globalAlpha = 1;
   }
 
-  // Eyes
-  const eyeOffsetX = g.dir.dx * 2.2;
-  const eyeOffsetY = g.dir.dy * 2.2;
-  if (g.state === "frightened") {
-    ctx.fillStyle = "#f8fafc";
-    ctx.beginPath();
-    ctx.arc(-4.5, -2, 2.3, 0, Math.PI * 2);
-    ctx.arc(4.5, -2, 2.3, 0, Math.PI * 2);
-    ctx.fill();
-    // Wavy frightened mouth
-    ctx.strokeStyle = "#f8fafc";
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-6, 5);
-    ctx.lineTo(-3, 3);
-    ctx.lineTo(0, 5);
-    ctx.lineTo(3, 3);
-    ctx.lineTo(6, 5);
-    ctx.stroke();
-  } else {
-    for (const ex of [-5, 5]) {
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.ellipse(ex, -2.5, 3.7, 4.6, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#0f172a";
-      ctx.beginPath();
-      ctx.arc(ex + eyeOffsetX, -2.5 + eyeOffsetY, 2.0, 0, Math.PI * 2);
-      ctx.fill();
+  for (const side of [-1, 1]) {
+    const x = side * 4.1;
+    if (g.state === "normal" || g.state === "house" || g.state === "exiting") {
+      fillPolygon("#fff", [[side * 7, -7], [side * 2, -5], [side * 3, -2], [side * 6, -2]]);
+      circle(x + g.dir.dx * 1.25, -3.6 + g.dir.dy * 0.9, 1.35, "#3f1930");
+    } else {
+      circle(x, -4, 2.7, "#edfcff");
+      circle(x + g.dir.dx, -4 + g.dir.dy, 1.25, "#172035");
     }
   }
+  if (g.state === "frightened") circle(0, 1, 1.6, "#edfcff");
 
   ctx.restore();
 }
@@ -1287,6 +1375,7 @@ function render() {
   drawMaze();
   drawDots();
   drawSlideTrails();
+  drawKamehameha();
   drawTiles();
   drawPac();
   for (const g of ghosts) drawGhost(g);
